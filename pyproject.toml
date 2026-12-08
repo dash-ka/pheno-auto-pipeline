@@ -12,9 +12,9 @@ license = { file = "LICENSE" }
 authors = [{ name = "Darya Shlyk" }]
 dependencies = [
     # BeLink: SapBERT retrieval + Qwen3-4B LoRA re-ranker (brings torch, transformers, peft, accelerate);
-    # run50's commit plus `prepare-obo --root` (index cut to Phenotypic abnormality, HP:0000118).
+    # run50's commit (af084c7) plus `prepare-obo --root` (index cut to Phenotypic abnormality, HP:0000118).
     # Exact versions of run50 (whole-HPO index): requirements/belink-run50.txt
-    "belink-hpo @ git+https://github.com/dash-ka/BeLink-HPO.git@phenotypic-abnormality-root",
+    "belink-hpo @ git+https://github.com/dash-ka/BeLink-HPO.git@53fce92e1cfe5ff8d6995ee540a88b834607ae66",
 ]
 
 [project.optional-dependencies]

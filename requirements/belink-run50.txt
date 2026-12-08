@@ -4,7 +4,9 @@
 #   pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128   (run50 used 2.8.0+cu128)
 # then this file, then the package with --no-deps.
 
-belink-hpo @ git+https://github.com/dash-ka/BeLink-HPO.git@af084c7a232f02ecc3f29531d120af0b183327cf
+# belink-hpo: run50 used af084c7a232f02ecc3f29531d120af0b183327cf; this is that commit plus
+# `prepare-obo --root` (index cut to Phenotypic abnormality, HP:0000118, by default). Nothing else changed.
+belink-hpo @ git+https://github.com/dash-ka/BeLink-HPO.git@53fce92e1cfe5ff8d6995ee540a88b834607ae66
 torch==2.8.0
 transformers==5.17.0
 tokenizers==0.23.3
