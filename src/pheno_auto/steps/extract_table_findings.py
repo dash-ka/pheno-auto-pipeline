@@ -32,7 +32,8 @@ row is also tried without its empty cells, for PDFs that put an empty cell betwe
 column label is found as whole words in a longer header ("2M" in "Patient 2M"); a patient label keeps
 its identifier only ("1435-IV-5 (U) (14 y)" -> "1435-IV-5", "5 5 8 -III-1" -> "558-III-1"; the full
 label goes in other_names); the HPO lookup also tries the term without a closing note in brackets
-("Eosinophilia (high eosinophils)" -> "Eosinophilia"). phenotype_status "normal" is written as absent
+("Eosinophilia (high eosinophils)" -> "Eosinophilia"), and like extract_findings.py it looks up only terms under
+--hpo-root (default HP:0000118, Phenotypic abnormality; "all" for the whole of HPO). phenotype_status "normal" is written as absent
 (status excluded).
 
 Checks done in code, written as columns:
@@ -164,21 +165,22 @@ def norm_key(s: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", s))
 
 
+PHENOTYPIC_ABNORMALITY = "HP:0000118"
+
+
 class HPOLookup:
     """A term's HP id when it equals (after normalisation) an HPO label or exact synonym."""
 
-    def __init__(self, path: str, synonyms: str = "exact"):
+    def __init__(self, path: str, synonyms: str = "exact", root: str | None = PHENOTYPIC_ABNORMALITY):
+        """root: only that term and its is_a descendants are looked up (default Phenotypic
+        abnormality, HP:0000118, the branch the BeLink index is built from); None for all of HPO."""
         scopes = {"EXACT"} if synonyms == "exact" else {"EXACT", "RELATED", "BROAD", "NARROW"}
         self.by_label, self.by_syn, self.label = {}, {}, {}
-        term = None
+        terms, term = [], None
 
         def flush():
             if term and term.get("id", "").startswith("HP:") and not term.get("obsolete"):
-                self.label[term["id"]] = term.get("name", "")
-                if term.get("name"):
-                    self.by_label.setdefault(norm_key(term["name"]), term["id"])
-                for syn in term.get("syn", []):
-                    self.by_syn.setdefault(norm_key(syn), set()).add(term["id"])
+                terms.append(term)
 
         with open(path, encoding="utf-8") as fh:
             for line in fh:
@@ -194,11 +196,34 @@ class HPOLookup:
                     term["name"] = line[6:].strip()
                 elif line.startswith("is_obsolete: true"):
                     term["obsolete"] = True
+                elif line.startswith("is_a: "):
+                    term.setdefault("is_a", []).append(line[6:].split()[0])
                 elif line.startswith("synonym: "):
                     m = re.match(r'synonym: "((?:[^"\\]|\\.)*)" (\w+)', line)
                     if m and m.group(2) in scopes:
                         term.setdefault("syn", []).append(m.group(1).replace('\\"', '"'))
             flush()
+
+        if root:                                          # keep the root and its is_a descendants
+            children = collections.defaultdict(list)
+            for t in terms:
+                for p in t.get("is_a", []):
+                    children[p].append(t["id"])
+            if root not in {t["id"] for t in terms}:
+                raise SystemExit(f"--hpo-root {root} is not a term of {path} (use --hpo-root all for all of HPO)")
+            branch, todo = {root}, [root]
+            while todo:
+                for c in children[todo.pop()]:
+                    if c not in branch:
+                        branch.add(c)
+                        todo.append(c)
+            terms = [t for t in terms if t["id"] in branch]
+        for t in terms:
+            self.label[t["id"]] = t.get("name", "")
+            if t.get("name"):
+                self.by_label.setdefault(norm_key(t["name"]), t["id"])
+            for syn in t.get("syn", []):
+                self.by_syn.setdefault(norm_key(syn), set()).add(t["id"])
 
     def ground(self, text: str) -> str | None:
         k = norm_key(text)
@@ -1060,6 +1085,9 @@ def main() -> int:
     ap.add_argument("--hpo", help="hp.obo, for grounding the terms by lookup")
     ap.add_argument("--synonyms", choices=["exact", "all"], default="exact",
                     help="synonyms used for the lookup: exact (with labels; default) or all")
+    ap.add_argument("--hpo-root", default=PHENOTYPIC_ABNORMALITY,
+                    help="look up only this term and its descendants (default HP:0000118, Phenotypic "
+                         "abnormality, as the BeLink index); 'all' for the whole of HPO")
     ap.add_argument("--model", help="model name as the server knows it (curl <base-url>/models)")
     ap.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL", "http://localhost:8000/v1"),
                     help="OpenAI-compatible endpoint (default $OPENAI_BASE_URL or http://localhost:8000/v1)")
@@ -1109,7 +1137,8 @@ def main() -> int:
         sections = [s for s in sections if s["pmid"] in keep]
     groups = group_tables(sections)
     print(f"{len(groups)} tables ({len(sections)} sections) from {len({s['pmid'] for s in sections})} papers")
-    lookup = HPOLookup(args.hpo, args.synonyms)
+    lookup = HPOLookup(args.hpo, args.synonyms,
+                       None if args.hpo_root.lower() in ("all", "none", "") else args.hpo_root)
     os.makedirs(args.out, exist_ok=True)
 
     if not args.collect_only:

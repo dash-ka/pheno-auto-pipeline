@@ -59,7 +59,10 @@ pheno-auto prepare-hpo --out ~/hpo --obo /path/to/hp.obo  # or a given hp.obo (e
 ```
 
 This writes `~/hpo/hp.obo` and the BeLink retrieval index `~/hpo/index/`. The extraction's exact
-lookup and BeLink both use this hp.obo. The SapBERT encoder and the re-ranker
+lookup and BeLink both use this hp.obo, and both see only Phenotypic abnormality (HP:0000118) and its
+descendants: `prepare-hpo --root` and `run --hpo-root` (default HP:0000118 in both; `all` for the whole
+of HPO) keep modes of inheritance, clinical modifiers, onsets and frequencies out of the lookup and the
+index. Give both the same value. Scoring still uses the whole hp.obo (relaxed matching walks all of it). The SapBERT encoder and the re-ranker
 (`Dash00/qwen3-4b-lora-hpo-reranker`, on Qwen3-4B) are downloaded from Hugging Face on first use.
 
 ## 3. The sections folder

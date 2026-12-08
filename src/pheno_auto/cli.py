@@ -101,6 +101,9 @@ def cmd_run(argv: list[str]) -> int:
     ap.add_argument("--hpo-dir", help="folder from `pheno-auto prepare-hpo` (hp.obo and index/)")
     ap.add_argument("--hpo", help="hp.obo (default: <hpo-dir>/hp.obo)")
     ap.add_argument("--belink-index", help="BeLink index (default: <hpo-dir>/index)")
+    ap.add_argument("--hpo-root", default="HP:0000118",
+                    help="the exact lookup sees only this term and its descendants (Phenotypic abnormality, "
+                         "as the index of `pheno-auto prepare-hpo`); 'all' for the whole of HPO")
     ap.add_argument("--pmids", help="file with one PMID per line: only these papers")
     ap.add_argument("--gold", help="gold TSV, added to the review zip (optional)")
     ap.add_argument("--model", default="gpt-oss-120b", help="model name as the server knows it")
@@ -141,10 +144,12 @@ def cmd_run(argv: list[str]) -> int:
     cands = os.path.join(both, "predictions_belink.candidates.jsonl")
     for step in steps:
         if step == "text":
-            sub("extract-text", ["--sections", a.sections, "--hpo", hpo, "--out", os.path.join(out, "text"),
+            sub("extract-text", ["--sections", a.sections, "--hpo", hpo, "--hpo-root", a.hpo_root,
+                                 "--out", os.path.join(out, "text"),
                                  *llm, "--workers", str(a.workers), "--max-tokens", str(a.max_tokens), *sel])
         elif step == "tables":
-            sub("extract-tables", ["--sections", a.sections, "--hpo", hpo, "--out", os.path.join(out, "tables"),
+            sub("extract-tables", ["--sections", a.sections, "--hpo", hpo, "--hpo-root", a.hpo_root,
+                                   "--out", os.path.join(out, "tables"),
                                    *llm, "--workers", str(a.workers), "--max-tokens", str(a.table_max_tokens),
                                    "--max-chars", str(a.table_max_chars), *sel])
         elif step == "concat":
@@ -190,6 +195,9 @@ def cmd_prepare_hpo(argv: list[str]) -> int:
                     help="HPO release tag, e.g. v2025-10-22 (see github.com/obophenotype/human-phenotype-ontology/releases)")
     ap.add_argument("--obo", help="use this hp.obo instead of downloading one")
     ap.add_argument("--no-index", action="store_true", help="only hp.obo, no BeLink index")
+    ap.add_argument("--root", default="HP:0000118",
+                    help="index only this term and its descendants (Phenotypic abnormality); 'all' for the "
+                         "whole of HPO. Pass the same value as --hpo-root to `pheno-auto run`")
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     obo = os.path.join(a.out, "hp.obo")
@@ -207,7 +215,7 @@ def cmd_prepare_hpo(argv: list[str]) -> int:
         return 0
     belink = shutil.which("belink-hpo") or os.path.join(os.path.dirname(sys.executable), "belink-hpo")
     index = os.path.join(a.out, "index")
-    for cmd in ([belink, "prepare-obo", "--ontology_path", obo, "--output_dir", index],
+    for cmd in ([belink, "prepare-obo", "--ontology_path", obo, "--output_dir", index, "--root", a.root],
                 [belink, "embed-terms", "--ontology", os.path.join(index, "terminology.json.gz"),
                  "--out_vectors", os.path.join(index, "hpo_vec.npy")]):
         print("+ " + " ".join(cmd), flush=True)
@@ -218,7 +226,7 @@ def cmd_prepare_hpo(argv: list[str]) -> int:
     if missing:
         raise SystemExit(f"{index} lacks {', '.join(missing)}")
     with open(os.path.join(a.out, "HPO_VERSION"), "w", encoding="utf-8") as fh:
-        fh.write(version + "\n")
+        fh.write(version + "\n" + f"index root: {a.root}\n")
     print(f"Ready: {obo} and {index}  (pass --hpo-dir {a.out} to `pheno-auto run`)")
     return 0
 
